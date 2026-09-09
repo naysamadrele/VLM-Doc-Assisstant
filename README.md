@@ -1,10 +1,23 @@
 # VLM Document & Image Search Assistant
 
+![Python](https://img.shields.io/badge/python-3.11-blue)
+![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688)
+![Terraform](https://img.shields.io/badge/Terraform-AWS-844FBA)
+![Docker](https://img.shields.io/badge/Docker-Compose-2496ED)
+![License](https://img.shields.io/badge/license-MIT-lightgrey)
+
 A multimodal RAG system: ingest PDFs/images, embed text + images, retrieve
 relevant context for a user query, and generate grounded answers using a
-Vision-Language Model (Claude 3.5 Sonnet vision by default, or a local
-Qwen2-VL model). Ships with infra-as-code (Terraform), containerization
-(Docker), CI/CD (GitHub Actions), and basic observability (Prometheus).
+Vision-Language Model (Claude Vision by default, or a local Qwen2-VL model).
+Includes infra-as-code (Terraform), containerization (Docker), CI/CD
+(GitHub Actions), and basic observability (Prometheus).
+
+## Why this project
+
+Most RAG demos only handle text. This one treats documents as genuinely
+multimodal — pulling embedded figures/tables out of PDFs alongside text, so
+the VLM can answer questions that require actually *looking* at an image
+(a chart, a scanned form, a screenshot), not just reading extracted text.
 
 ## Architecture
 
@@ -24,13 +37,32 @@ User Query ──▶ FastAPI /query ──▶ Embed query (text/image)
                               Grounded natural-language answer
 ```
 
-## Local setup (VS Code)
+## Tech stack
 
-1. **Clone / open the folder in VS Code.**
+| Layer | Tool |
+|---|---|
+| API | FastAPI, Uvicorn |
+| Embeddings | Sentence-Transformers (CLIP) |
+| Vector store | FAISS |
+| VLM | Anthropic Claude Vision API / local Qwen2-VL (HuggingFace) |
+| Document parsing | PyMuPDF |
+| Containerization | Docker, Docker Compose |
+| Infra-as-code | Terraform (AWS: S3, ECR, ECS Fargate, IAM, CloudWatch) |
+| CI/CD | GitHub Actions |
+| Observability | Prometheus, Grafana |
+
+## Local setup
+
+1. **Clone the repo:**
+   ```bash
+   git clone https://github.com/<your-username>/vlm-doc-assistant.git
+   cd vlm-doc-assistant
+   ```
 2. **Create a virtual environment:**
    ```bash
-   python3 -m venv .venv
-   source .venv/bin/activate   # on Windows: .venv\Scripts\activate
+   python -m venv .venv
+   .venv\Scripts\activate      # Windows
+   # source .venv/bin/activate  # macOS/Linux
    ```
 3. **Install dependencies:**
    ```bash
@@ -38,9 +70,9 @@ User Query ──▶ FastAPI /query ──▶ Embed query (text/image)
    ```
 4. **Configure environment:**
    ```bash
-   cp .env.example .env
-   # edit .env and add your ANTHROPIC_API_KEY (or set VLM_PROVIDER=local_hf)
+   copy .env.example .env      # Windows: copy | macOS/Linux: cp
    ```
+   Add your `ANTHROPIC_API_KEY` in `.env`.
 5. **Add documents to ingest:** drop PDFs/images into `data/raw/`.
 6. **Build the index:**
    ```bash
@@ -50,11 +82,11 @@ User Query ──▶ FastAPI /query ──▶ Embed query (text/image)
    ```bash
    uvicorn app.main:app --reload --port 8000
    ```
-8. **Query it:**
+8. **Try it:** open `http://localhost:8000/docs` for the interactive Swagger UI, or:
    ```bash
    curl -X POST http://localhost:8000/query \
      -H "Content-Type: application/json" \
-     -d '{"question": "What is the total in the invoice?"}'
+     -d "{\"question\": \"What is the total in the invoice?\"}"
    ```
 9. **Run tests:**
    ```bash
@@ -66,14 +98,13 @@ User Query ──▶ FastAPI /query ──▶ Embed query (text/image)
 ```bash
 docker compose -f infra/docker/docker-compose.yml up --build
 ```
-This brings up the API, Prometheus, and Grafana.
+Brings up the API, Prometheus (`:9090`), and Grafana (`:3000`).
 
-## Infra (Terraform)
+## Infrastructure (Terraform)
 
 `infra/terraform/` provisions the AWS resources this service would run on
-in production: an S3 bucket for artifacts, an ECR repo, and an ECS Fargate
-service. This is separate from local dev — apply it only if you actually
-want cloud resources (it will incur cost).
+in production: an S3 bucket for index artifacts, an ECR repo, and an ECS
+Fargate service with IAM roles and CloudWatch logging.
 
 ```bash
 cd infra/terraform
@@ -81,14 +112,33 @@ terraform init
 terraform plan -var="project_name=vlm-doc-assistant"
 terraform apply
 ```
+> This creates real AWS resources and will incur cost — `terraform plan`
+> alone is enough to demonstrate the setup without deploying anything.
+
+## CI/CD
+
+`.github/workflows/ci-cd.yml` runs on every push to `main`:
+1. Install dependencies and run `pytest`
+2. Build and push the Docker image to ECR
+3. `terraform plan` against the infra (apply is commented out by default)
 
 ## Evaluation
 
 ```bash
 python scripts/evaluate.py --qa_file data/eval_qa.json
 ```
-Reports retrieval hit-rate and answer keyword-overlap score, so you can
-report before/after numbers on your resume.
+Reports retrieval hit-rate and answer keyword-overlap score against a small
+labeled QA set, so results are measurable rather than anecdotal.
+
+## Roadmap
+
+- [ ] LoRA fine-tune a local VLM on a narrow domain (invoices, UI screenshots)
+- [ ] Swap FAISS for pgvector/Pinecone for multi-user persistence
+- [ ] Add a lightweight React/Streamlit front end
+
+## License
+
+MIT
 
 ## Resume bullet
 
