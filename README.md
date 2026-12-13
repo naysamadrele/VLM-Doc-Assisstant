@@ -140,8 +140,3 @@ labeled QA set, so results are measurable rather than anecdotal.
 
 MIT
 
-## Resume bullet
-
-> Built a multimodal RAG assistant (CLIP embeddings + Claude Vision) for
-> document/image QA; provisioned infra with Terraform, containerized with
-> Docker, and automated build/test/deploy with GitHub Actions to AWS ECS.
